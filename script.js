@@ -1,8 +1,14 @@
 
-/* =========================================
+/* =====================================================
    NEXUS STUDIO 2.0
-   Dynamic project and file management
-========================================= */
+   Complete JavaScript Engine
+===================================================== */
+
+"use strict";
+
+/* =====================================================
+   1. DOM ELEMENTS
+===================================================== */
 
 const $ = id => document.getElementById(id);
 
@@ -15,6 +21,10 @@ const modalOverlay = $("modalOverlay");
 const modalInput = $("modalInput");
 
 const STORAGE_KEY = "nexus-studio-v2";
+
+/* =====================================================
+   2. DEFAULT PROJECT
+===================================================== */
 
 const initialFiles = {
   "index.html": `<!DOCTYPE html>
@@ -82,6 +92,10 @@ if (button) {
 }`
 };
 
+/* =====================================================
+   3. PROJECT STATE
+===================================================== */
+
 let project = {
   files: { ...initialFiles },
   folders: [],
@@ -89,25 +103,26 @@ let project = {
   activeFile: "index.html"
 };
 
-let saveTimer;
-let previewTimer;
-let toastTimer;
+let saveTimer = null;
+let previewTimer = null;
+let toastTimer = null;
+
 let modalMode = "file";
 let pendingAction = null;
 let dirty = false;
 
-/* =========================================
-   FILE UTILITIES
-========================================= */
+/* =====================================================
+   4. FILE UTILITIES
+===================================================== */
 
 function getExtension(name) {
   const index = name.lastIndexOf(".");
-  return index > 0 ? name.slice(index + 1).toLowerCase() : "";
+  return index > 0
+    ? name.slice(index + 1).toLowerCase()
+    : "";
 }
 
 function getFileIcon(name) {
-  const ext = getExtension(name);
-
   const icons = {
     html: ["5", "#f08c59"],
     css: ["#", "#66aaff"],
@@ -120,105 +135,154 @@ function getFileIcon(name) {
     py: ["Py", "#78b7df"]
   };
 
-  return icons[ext] || ["·", "#a0a9ba"];
+  return icons[getExtension(name)] || ["·", "#a0a9ba"];
 }
 
 function normalizeName(name) {
-  return name.trim().replace(/\\/g, "/").replace(/^\/+/, "");
+  return String(name)
+    .trim()
+    .replace(/\\/g, "/")
+    .replace(/^\/+/, "");
 }
 
 function validName(name) {
   if (!name || name.length > 150) return false;
-  if (name.includes("..") || name.endsWith("/")) return false;
-  if (/[<>:"|?*\x00-\x1f]/.test(name)) return false;
+
+  if (
+    name.includes("..") ||
+    name.endsWith("/") ||
+    /[<>:"|?*\x00-\x1f]/.test(name)
+  ) {
+    return false;
+  }
+
   return true;
+}
+
+function getFiles() {
+  return Object.keys(project.files).sort((a, b) =>
+    a.localeCompare(b)
+  );
 }
 
 function isFolder(name) {
   return project.folders.includes(name);
 }
 
-function getFiles() {
-  return Object.keys(project.files).sort((a, b) => a.localeCompare(b));
-}
-
 function getFileCount() {
   const count = Object.keys(project.files).length;
+
   return `${count} fichier${count > 1 ? "s" : ""}`;
 }
 
-/* =========================================
-   INITIALIZATION
-========================================= */
+/* =====================================================
+   5. PROJECT SAVE AND LOAD
+===================================================== */
 
 function loadProject() {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
+
     if (!saved) return;
 
     const data = JSON.parse(saved);
 
-    if (data && data.files && typeof data.files === "object") {
-      const validFiles = {};
-
-      Object.entries(data.files).forEach(([name, content]) => {
-        if (typeof content === "string" && validName(name)) {
-          validFiles[name] = content;
-        }
-      });
-
-      project.files = validFiles;
-      project.folders = Array.isArray(data.folders)
-        ? data.folders.filter(validName)
-        : [];
-
-      project.openFiles = Array.isArray(data.openFiles)
-        ? data.openFiles.filter(name => name in project.files)
-        : [];
-
-      project.activeFile =
-        data.activeFile in project.files
-          ? data.activeFile
-          : Object.keys(project.files)[0];
-
-      if (!project.openFiles.includes(project.activeFile)) {
-        project.openFiles.push(project.activeFile);
-      }
+    if (!data || !data.files || typeof data.files !== "object") {
+      return;
     }
+
+    const validFiles = {};
+
+    Object.entries(data.files).forEach(([name, content]) => {
+      if (
+        validName(name) &&
+        typeof content === "string"
+      ) {
+        validFiles[name] = content;
+      }
+    });
+
+    project.files = validFiles;
+
+    project.folders = Array.isArray(data.folders)
+      ? data.folders.filter(name =>
+          typeof name === "string" &&
+          validName(name) &&
+          !name.includes("/")
+        )
+      : [];
+
+    project.openFiles = Array.isArray(data.openFiles)
+      ? [...new Set(data.openFiles)].filter(
+          name => typeof name === "string" &&
+          Object.hasOwn(project.files, name)
+        )
+      : [];
+
+    project.activeFile =
+      typeof data.activeFile === "string" &&
+      Object.hasOwn(project.files, data.activeFile)
+        ? data.activeFile
+        : Object.keys(project.files)[0] || null;
+
+    if (
+      project.activeFile &&
+      !project.openFiles.includes(project.activeFile)
+    ) {
+      project.openFiles.push(project.activeFile);
+    }
+
   } catch (error) {
-    console.error("Chargement impossible :", error);
-    notify("Erreur de chargement du projet");
+    console.error("Erreur de chargement :", error);
+    notify("Impossible de charger le projet");
   }
 }
 
 function persist(showMessage = false) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(project));
-    $("saveStatus").innerHTML = "<span></span> Sauvegardé";
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify(project)
+    );
+
     dirty = false;
 
-    if (showMessage) notify("Projet sauvegardé !");
+    $("saveStatus").innerHTML =
+      "<span></span> Sauvegardé";
+
+    if (showMessage) {
+      notify("Projet sauvegardé !");
+    }
+
     return true;
+
   } catch (error) {
-    $("saveStatus").textContent = "Erreur de sauvegarde";
+    console.error("Erreur de sauvegarde :", error);
+
+    $("saveStatus").textContent =
+      "Erreur de sauvegarde";
+
     notify("Stockage indisponible ou plein");
+
     return false;
   }
 }
 
-/* =========================================
-   FILE EXPLORER
-========================================= */
+/* =====================================================
+   6. FILE EXPLORER
+===================================================== */
 
 function renderTree() {
   fileTree.replaceChildren();
 
-  const files = getFiles();
-
-  files.forEach(name => {
+  getFiles().forEach(name => {
     const button = document.createElement("button");
+
     button.className = "tree-file";
-    button.classList.toggle("active", name === project.activeFile);
+
+    if (name === project.activeFile) {
+      button.classList.add("active");
+    }
 
     const [icon, color] = getFileIcon(name);
 
@@ -241,11 +305,16 @@ function renderTree() {
       event.preventDefault();
 
       const action = prompt(
-        `Actions pour ${name} :\n1 = Renommer\n2 = Supprimer\n\nEntre 1 ou 2`
+        `Actions pour ${name}\n\n1 = Renommer\n2 = Supprimer`
       );
 
-      if (action === "1") renameFile(name);
-      if (action === "2") deleteFile(name);
+      if (action === "1") {
+        renameFile(name);
+      }
+
+      if (action === "2") {
+        deleteFile(name);
+      }
     });
 
     fileTree.appendChild(button);
@@ -253,25 +322,29 @@ function renderTree() {
 
   project.folders.forEach(name => {
     const folder = document.createElement("div");
+
     folder.className = "folder-item";
     folder.textContent = "▣ " + name;
+
     fileTree.appendChild(folder);
   });
 
   $("fileCount").textContent = getFileCount();
 }
 
-/* =========================================
-   TABS
-========================================= */
+/* =====================================================
+   7. EDITOR TABS
+===================================================== */
 
 function renderTabs() {
   tabsArea.replaceChildren();
 
-  if (!project.openFiles.length) {
+  if (project.openFiles.length === 0) {
     const empty = document.createElement("div");
+
     empty.className = "empty-tabs";
     empty.textContent = "Ouvre un fichier pour commencer";
+
     tabsArea.appendChild(empty);
     return;
   }
@@ -280,20 +353,26 @@ function renderTabs() {
     const tab = document.createElement("button");
 
     tab.className = "tab";
-    tab.classList.toggle("active", name === project.activeFile);
+
+    if (name === project.activeFile) {
+      tab.classList.add("active");
+    }
 
     const [icon, color] = getFileIcon(name);
 
     const symbol = document.createElement("span");
+
     symbol.className = "tree-symbol";
-    symbol.style.color = color;
     symbol.textContent = icon;
+    symbol.style.color = color;
 
     const label = document.createElement("span");
+
     label.className = "tab-name";
     label.textContent = name;
 
     const close = document.createElement("span");
+
     close.className = "tab-close";
     close.textContent = "×";
     close.title = "Fermer";
@@ -305,7 +384,9 @@ function renderTabs() {
 
     tab.append(symbol, label, close);
 
-    tab.addEventListener("click", () => openFile(name));
+    tab.addEventListener("click", () => {
+      openFile(name);
+    });
 
     tabsArea.appendChild(tab);
   });
@@ -329,6 +410,9 @@ function closeTab(name) {
     editor.value = "";
     $("editorFilename").textContent = "Aucun fichier";
     $("languageLabel").textContent = "TEXT";
+
+    updateLines();
+    updateCursor();
   }
 
   renderTabs();
@@ -337,7 +421,7 @@ function closeTab(name) {
 }
 
 function openFile(name) {
-  if (!(name in project.files)) return;
+  if (!Object.hasOwn(project.files, name)) return;
 
   saveCurrentFile();
 
@@ -356,6 +440,7 @@ function displayFile(name) {
   editor.value = project.files[name] ?? "";
 
   $("editorFilename").textContent = name;
+
   $("languageLabel").textContent =
     getExtension(name).toUpperCase() || "TEXT";
 
@@ -363,36 +448,45 @@ function displayFile(name) {
   updateCursor();
 }
 
-/* =========================================
-   CREATE FILE / FOLDER
-========================================= */
+/* =====================================================
+   8. CREATE FILES AND FOLDERS
+===================================================== */
 
 function showModal(mode) {
   modalMode = mode;
+  pendingAction = null;
 
-  $("modalTitle").textContent =
-    mode === "file" ? "Créer un fichier" :
-    mode === "folder" ? "Créer un dossier" :
-    "Renommer le fichier";
+  const titles = {
+    file: "Créer un fichier",
+    folder: "Créer un dossier",
+    rename: "Renommer le fichier"
+  };
 
-  $("modalDescription").textContent =
-    mode === "file"
-      ? "Entre le nom et l'extension de ton nouveau fichier."
-      : mode === "folder"
-      ? "Donne un nom à ton nouveau dossier."
-      : "Entre le nouveau nom du fichier.";
+  const descriptions = {
+    file: "Entre le nom et l'extension de ton nouveau fichier.",
+    folder: "Donne un nom à ton nouveau dossier.",
+    rename: "Entre le nouveau nom du fichier."
+  };
 
-  modalInput.value = "";
-  modalInput.placeholder =
-    mode === "file" ? "Exemple : about.html" : "Nom du dossier";
+  $("modalTitle").textContent = titles[mode];
+  $("modalDescription").textContent = descriptions[mode];
 
   $("confirmModal").textContent =
     mode === "file" ? "Créer le fichier" :
-    mode === "folder" ? "Créer le dossier" : "Renommer";
+    mode === "folder" ? "Créer le dossier" :
+    "Renommer";
 
-  pendingAction = null;
+  modalInput.value = "";
+
+  modalInput.placeholder =
+    mode === "file"
+      ? "Exemple : about.html"
+      : mode === "folder"
+      ? "Nom du dossier"
+      : "Nouveau nom";
 
   modalOverlay.classList.add("open");
+
   setTimeout(() => modalInput.focus(), 100);
 }
 
@@ -406,50 +500,79 @@ function createFile(name) {
 
   if (!validName(name)) {
     notify("Nom de fichier invalide");
-    return;
+    return false;
   }
 
-  if (name in project.files || isFolder(name)) {
+  if (
+    Object.hasOwn(project.files, name) ||
+    isFolder(name)
+  ) {
     notify("Ce nom existe déjà");
-    return;
+    return false;
   }
 
   project.files[name] = "";
+
   project.openFiles.push(name);
   project.activeFile = name;
 
   displayFile(name);
+
   renderTree();
   renderTabs();
+
   persist();
 
   notify("Fichier créé : " + name);
+
+  return true;
 }
 
 function createFolder(name) {
   name = normalizeName(name);
 
-  if (!validName(name) || name.includes("/")) {
+  if (
+    !validName(name) ||
+    name.includes("/") ||
+    name.includes(".")
+  ) {
     notify("Nom de dossier invalide");
-    return;
+    return false;
   }
 
-  if (isFolder(name) || name in project.files) {
+  if (
+    isFolder(name) ||
+    Object.hasOwn(project.files, name)
+  ) {
     notify("Ce nom existe déjà");
-    return;
+    return false;
   }
 
   project.folders.push(name);
+
   renderTree();
   persist();
 
   notify("Dossier créé : " + name);
+
+  return true;
 }
 
+/* =====================================================
+   9. RENAME FILES
+===================================================== */
+
 function renameFile(oldName) {
-  pendingAction = oldName;
+  if (!Object.hasOwn(project.files, oldName)) return;
+
   showModal("rename");
+
+  pendingAction = oldName;
+
   modalInput.value = oldName;
+
+  modalInput.focus();
+  modalInput.select();
 }
 
 function performRename(oldName, newName) {
@@ -457,17 +580,28 @@ function performRename(oldName, newName) {
 
   if (!validName(newName)) {
     notify("Nom invalide");
-    return;
+    return false;
   }
 
-  if (newName !== oldName &&
-      (newName in project.files || isFolder(newName))) {
+  if (
+    newName !== oldName &&
+    (
+      Object.hasOwn(project.files, newName) ||
+      isFolder(newName)
+    )
+  ) {
     notify("Ce nom existe déjà");
-    return;
+    return false;
+  }
+
+  if (newName === oldName) {
+    return true;
   }
 
   const content = project.files[oldName];
+
   delete project.files[oldName];
+
   project.files[newName] = content;
 
   project.openFiles = project.openFiles.map(name =>
@@ -481,13 +615,26 @@ function performRename(oldName, newName) {
 
   renderTree();
   renderTabs();
+
   persist();
 
   notify("Fichier renommé !");
+
+  return true;
 }
 
+/* =====================================================
+   10. DELETE FILES
+===================================================== */
+
 function deleteFile(name) {
-  if (!confirm(`Supprimer définitivement ${name} ?`)) return;
+  if (!Object.hasOwn(project.files, name)) return;
+
+  const confirmed = confirm(
+    `Supprimer définitivement ${name} ?`
+  );
+
+  if (!confirmed) return;
 
   delete project.files[name];
 
@@ -503,32 +650,48 @@ function deleteFile(name) {
   }
 
   if (project.activeFile) {
+    if (!project.openFiles.includes(project.activeFile)) {
+      project.openFiles.push(project.activeFile);
+    }
+
     displayFile(project.activeFile);
+
   } else {
     editor.value = "";
+
     $("editorFilename").textContent = "Aucun fichier";
+    $("languageLabel").textContent = "TEXT";
+
+    updateLines();
+    updateCursor();
   }
 
   renderTree();
   renderTabs();
+
   persist();
 
   notify("Fichier supprimé");
 }
 
-/* =========================================
-   EDITOR
-========================================= */
+/* =====================================================
+   11. EDITOR FUNCTIONS
+===================================================== */
 
 function saveCurrentFile() {
-  if (project.activeFile &&
-      project.activeFile in project.files) {
+  if (
+    project.activeFile &&
+    Object.hasOwn(project.files, project.activeFile)
+  ) {
     project.files[project.activeFile] = editor.value;
   }
 }
 
 function updateLines() {
-  const count = editor.value.split("\n").length;
+  const count = Math.max(
+    1,
+    editor.value.split("\n").length
+  );
 
   $("lineNumbers").textContent = Array.from(
     { length: count },
@@ -537,31 +700,43 @@ function updateLines() {
 }
 
 function updateCursor() {
-  const before = editor.value.slice(0, editor.selectionStart);
+  const before = editor.value.slice(
+    0,
+    editor.selectionStart
+  );
+
   const parts = before.split("\n");
 
   $("cursorPosition").textContent =
-    `Ln ${parts.length}, Col ${parts.at(-1).length + 1}`;
+    `Ln ${parts.length}, Col ${parts[parts.length - 1].length + 1}`;
 }
 
 function onEdit() {
   saveCurrentFile();
 
+  dirty = true;
+
   updateLines();
   updateCursor();
 
-  dirty = true;
   $("saveStatus").innerHTML =
     '<span style="background:#e8bc5c"></span> Modifications';
 
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => persist(), 1000);
+
+  saveTimer = setTimeout(() => {
+    persist();
+  }, 1000);
 
   clearTimeout(previewTimer);
-  previewTimer = setTimeout(buildPreview, 700);
+
+  previewTimer = setTimeout(() => {
+    buildPreview();
+  }, 700);
 }
 
 editor.addEventListener("input", onEdit);
+
 editor.addEventListener("click", updateCursor);
 editor.addEventListener("keyup", updateCursor);
 
@@ -583,16 +758,20 @@ editor.addEventListener("keydown", event => {
     onEdit();
   }
 
-  if ((event.ctrlKey || event.metaKey) && event.key === "s") {
+  if (
+    (event.ctrlKey || event.metaKey) &&
+    event.key.toLowerCase() === "s"
+  ) {
     event.preventDefault();
+
     saveCurrentFile();
     persist(true);
   }
 });
 
-/* =========================================
-   LIVE PREVIEW
-========================================= */
+/* =====================================================
+   12. LIVE PREVIEW
+===================================================== */
 
 function buildPreview() {
   saveCurrentFile();
@@ -601,64 +780,78 @@ function buildPreview() {
     project.activeFile &&
     getExtension(project.activeFile) === "html"
       ? project.activeFile
-      : ("index.html" in project.files
-          ? "index.html"
-          : getFiles().find(name => getExtension(name) === "html"));
+      : Object.hasOwn(project.files, "index.html")
+        ? "index.html"
+        : getFiles().find(
+            name => getExtension(name) === "html"
+          );
 
   if (!htmlName) {
     previewFrame.srcdoc = `
+      <!DOCTYPE html>
+      <html lang="fr">
       <body style="font-family:Arial;text-align:center;padding:70px;color:#555">
         <h2>Aucun fichier HTML</h2>
         <p>Crée un fichier HTML pour afficher ton site.</p>
-      </body>`;
+      </body>
+      </html>
+    `;
+
     return;
   }
 
   let html = project.files[htmlName];
 
-  const styles = getFiles().filter(name =>
-    getExtension(name) === "css"
+  // CSS
+  const cssFiles = getFiles().filter(
+    name => getExtension(name) === "css"
   );
 
-  const scripts = getFiles().filter(name =>
-    getExtension(name) === "js"
-  );
-
-  // CSS : injecter les feuilles de style du projet.
-  const cssCode = styles.map(name => {
-    return `/* ${name} */\n${project.files[name]}`;
-  }).join("\n");
+  const cssCode = cssFiles.map(name =>
+    `/* ${name} */\n${project.files[name]}`
+  ).join("\n");
 
   const cssTag = `<style>\n${cssCode}\n</style>`;
 
-  // Supprimer les anciennes références vers les CSS
-  // pour éviter de les charger deux fois.
+  // Supprimer les anciennes références CSS locales.
   html = html.replace(
-    /<link\b[^>]*href=["'][^"']+\.css(?:\?[^"']*)?["'][^>]*>/gi,
+    /<link\b(?=[^>]*\bhref=["'][^"']+\.css(?:\?[^"']*)?["'])[^>]*>/gi,
     ""
   );
 
   if (/<\/head\s*>/i.test(html)) {
-    html = html.replace(/<\/head\s*>/i, cssTag + "\n</head>");
+    html = html.replace(
+      /<\/head\s*>/i,
+      cssTag + "\n</head>"
+    );
   } else {
     html = cssTag + "\n" + html;
   }
 
   // JavaScript
-  const jsCode = scripts.map(name => {
-    return `/* ${name} */\n${project.files[name]}`;
-  }).join("\n");
+  const jsFiles = getFiles().filter(
+    name => getExtension(name) === "js"
+  );
 
-  const jsTag = `<script>\n${jsCode}\n<\/script>`;
+  const jsCode = jsFiles.map(name =>
+    `/* ${name} */\n${project.files[name]}`
+  ).join("\n");
 
-  // Supprimer les anciennes références JS locales.
+  // JSON safely encoded into script content.
+  const jsTag =
+    `<script>\n${jsCode.replace(/<\/script/gi, "<\\/script")}\n<\/script>`;
+
+  // Remove existing local JS references.
   html = html.replace(
     /<script\b(?=[^>]*\bsrc=["'][^"']+\.js(?:\?[^"']*)?["'])[^>]*>\s*<\/script>/gi,
     ""
   );
 
   if (/<\/body\s*>/i.test(html)) {
-    html = html.replace(/<\/body\s*>/i, jsTag + "\n</body>");
+    html = html.replace(
+      /<\/body\s*>/i,
+      jsTag + "\n</body>"
+    );
   } else {
     html += jsTag;
   }
@@ -668,9 +861,9 @@ function buildPreview() {
   $("projectInfo").textContent = "Aperçu actualisé";
 }
 
-/* =========================================
-   SAVE AND EXPORT
-========================================= */
+/* =====================================================
+   13. EXPORT
+===================================================== */
 
 function download(name, content) {
   const blob = new Blob(
@@ -679,22 +872,33 @@ function download(name, content) {
   );
 
   const url = URL.createObjectURL(blob);
+
   const anchor = document.createElement("a");
 
   anchor.href = url;
   anchor.download = name;
+
   document.body.appendChild(anchor);
+
   anchor.click();
   anchor.remove();
 
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  setTimeout(() => {
+    URL.revokeObjectURL(url);
+  }, 1500);
 }
 
 function exportProject() {
   saveCurrentFile();
-  persist();
+
+  if (!persist()) return;
 
   const files = getFiles();
+
+  if (!files.length) {
+    notify("Aucun fichier à exporter");
+    return;
+  }
 
   files.forEach((name, index) => {
     setTimeout(() => {
@@ -705,46 +909,89 @@ function exportProject() {
   notify("Export des fichiers lancé !");
 }
 
+/* =====================================================
+   14. IMPORT FILES
+===================================================== */
+
 function importFiles(fileList) {
   const files = Array.from(fileList);
 
   if (!files.length) return;
 
+  let completed = 0;
   let imported = 0;
 
   files.forEach(file => {
     const name = normalizeName(file.name);
 
-    if (!validName(name) || name in project.files) return;
+    if (
+      !validName(name) ||
+      Object.hasOwn(project.files, name)
+    ) {
+      completed++;
+
+      if (completed === files.length) {
+        finishImport();
+      }
+
+      return;
+    }
 
     const reader = new FileReader();
 
     reader.onload = () => {
       project.files[name] = String(reader.result);
       imported++;
+      completed++;
 
-      if (imported === files.length ||
-          imported + files.filter(f =>
-            !validName(normalizeName(f.name)) ||
-            normalizeName(f.name) in project.files
-          ).length === files.length) {
-        renderTree();
-        persist();
-        notify(`${imported} fichier(s) importé(s)`);
+      if (completed === files.length) {
+        finishImport();
       }
     };
 
-    reader.onerror = () => notify("Erreur de lecture : " + name);
+    reader.onerror = () => {
+      completed++;
+
+      notify("Erreur de lecture : " + name);
+
+      if (completed === files.length) {
+        finishImport();
+      }
+    };
+
     reader.readAsText(file);
   });
+
+  function finishImport() {
+    renderTree();
+    persist();
+
+    notify(
+      `${imported} fichier(s) importé(s)`
+    );
+
+    if (imported > 0) {
+      const lastImported = files
+        .map(file => normalizeName(file.name))
+        .filter(name => Object.hasOwn(project.files, name))
+        .at(-1);
+
+      if (lastImported) {
+        openFile(lastImported);
+      }
+    }
+  }
 }
 
-/* =========================================
-   DEVICE PREVIEW
-========================================= */
+/* =====================================================
+   15. DEVICE PREVIEW
+===================================================== */
 
 function changeDevice(device) {
-  previewStage.classList.remove("mobile", "tablet");
+  previewStage.classList.remove(
+    "mobile",
+    "tablet"
+  );
 
   if (device !== "desktop") {
     previewStage.classList.add(device);
@@ -766,14 +1013,15 @@ function changeDevice(device) {
   $("deviceLabel").textContent = labels[device];
 }
 
-/* =========================================
-   NOTIFICATIONS
-========================================= */
+/* =====================================================
+   16. TOAST NOTIFICATIONS
+===================================================== */
 
 function notify(message) {
   const element = $("toast");
 
   element.textContent = message;
+
   element.classList.add("show");
 
   clearTimeout(toastTimer);
@@ -783,54 +1031,89 @@ function notify(message) {
   }, 2500);
 }
 
-/* =========================================
-   EVENTS
-========================================= */
+/* =====================================================
+   17. MODAL EVENTS
+===================================================== */
 
-// Create files
-$("newFileBtn").addEventListener("click", () => showModal("file"));
-$("newFileTreeBtn").addEventListener("click", () => showModal("file"));
-$("newFolderBtn").addEventListener("click", () => showModal("folder"));
+$("newFileBtn").addEventListener("click", () => {
+  showModal("file");
+});
 
-// Modal
+$("newFileTreeBtn").addEventListener("click", () => {
+  showModal("file");
+});
+
+$("newFolderBtn").addEventListener("click", () => {
+  showModal("folder");
+});
+
 $("closeModal").addEventListener("click", hideModal);
 $("cancelModal").addEventListener("click", hideModal);
 
 modalOverlay.addEventListener("click", event => {
-  if (event.target === modalOverlay) hideModal();
+  if (event.target === modalOverlay) {
+    hideModal();
+  }
 });
 
 $("confirmModal").addEventListener("click", () => {
   const name = modalInput.value;
 
-  if (modalMode === "file") createFile(name);
-  if (modalMode === "folder") createFolder(name);
-  if (modalMode === "rename" && pendingAction) {
-    performRename(pendingAction, name);
+  let success = false;
+
+  if (modalMode === "file") {
+    success = createFile(name);
   }
 
-  if (modalMode !== "rename" || validName(normalizeName(name))) {
+  if (modalMode === "folder") {
+    success = createFolder(name);
+  }
+
+  if (modalMode === "rename" && pendingAction) {
+    success = performRename(
+      pendingAction,
+      name
+    );
+  }
+
+  if (success) {
     hideModal();
   }
 });
 
 modalInput.addEventListener("keydown", event => {
-  if (event.key === "Enter") $("confirmModal").click();
-  if (event.key === "Escape") hideModal();
+  if (event.key === "Enter") {
+    $("confirmModal").click();
+  }
+
+  if (event.key === "Escape") {
+    hideModal();
+  }
 });
 
-// File deletion
+/* =====================================================
+   18. FILE ACTIONS
+===================================================== */
+
 $("deleteFileBtn").addEventListener("click", () => {
-  if (project.activeFile) deleteFile(project.activeFile);
+  if (project.activeFile) {
+    deleteFile(project.activeFile);
+  }
 });
 
-// Save
+/* =====================================================
+   19. SAVE BUTTON
+===================================================== */
+
 $("saveBtn").addEventListener("click", () => {
   saveCurrentFile();
   persist(true);
 });
 
-// Preview
+/* =====================================================
+   20. PREVIEW BUTTONS
+===================================================== */
+
 $("runBtn").addEventListener("click", () => {
   buildPreview();
   notify("Site exécuté !");
@@ -838,59 +1121,92 @@ $("runBtn").addEventListener("click", () => {
 
 $("refreshBtn").addEventListener("click", buildPreview);
 
-// Export
-$("exportBtn").addEventListener("click", exportProject);
-$("exportSideBtn").addEventListener("click", exportProject);
+/* =====================================================
+   21. EXPORT AND IMPORT BUTTONS
+===================================================== */
 
-// Import
+$("exportBtn").addEventListener(
+  "click",
+  exportProject
+);
+
+$("exportSideBtn").addEventListener(
+  "click",
+  exportProject
+);
+
 $("importBtn").addEventListener("click", () => {
   $("fileInput").click();
 });
 
 $("fileInput").addEventListener("change", event => {
   importFiles(event.target.files);
+
   event.target.value = "";
 });
 
-// Devices
+/* =====================================================
+   22. DEVICE BUTTONS
+===================================================== */
+
 document.querySelectorAll("[data-device]").forEach(button => {
   button.addEventListener("click", () => {
     changeDevice(button.dataset.device);
   });
 });
 
-// Reset
+/* =====================================================
+   23. RESET PROJECT
+===================================================== */
+
 $("resetBtn").addEventListener("click", () => {
-  if (!confirm("Réinitialiser tout le projet ?")) return;
+  if (!confirm("Réinitialiser tout le projet ?")) {
+    return;
+  }
 
   project = {
     files: { ...initialFiles },
     folders: [],
-    openFiles: ["index.html", "style.css", "script.js"],
+    openFiles: [
+      "index.html",
+      "style.css",
+      "script.js"
+    ],
     activeFile: "index.html"
   };
 
   displayFile("index.html");
+
   renderTree();
   renderTabs();
+
   persist();
   buildPreview();
 
   notify("Projet réinitialisé");
 });
 
-// Fullscreen
-$("fullscreenBtn").addEventListener("click", () => {
-  if (!document.fullscreenElement) {
-    previewFrame.requestFullscreen?.().catch(() => {
-      notify("Plein écran indisponible");
-    });
-  } else {
-    document.exitFullscreen?.();
+/* =====================================================
+   24. FULLSCREEN
+===================================================== */
+
+$("fullscreenBtn").addEventListener("click", async () => {
+  try {
+    if (!document.fullscreenElement) {
+      await previewFrame.requestFullscreen();
+    } else {
+      await document.exitFullscreen();
+    }
+  } catch (error) {
+    console.error(error);
+    notify("Plein écran indisponible");
   }
 });
 
-// Sidebar
+/* =====================================================
+   25. SIDEBAR
+===================================================== */
+
 $("sidebarToggle").addEventListener("click", () => {
   $("sidebar").classList.toggle("collapsed");
 });
@@ -899,13 +1215,58 @@ $("mobileMenu").addEventListener("click", () => {
   $("sidebar").classList.toggle("mobile-open");
 });
 
-// Initial load
-loadProject();
-renderTree();
-renderTabs();
+/* =====================================================
+   26. KEYBOARD SHORTCUTS
+===================================================== */
 
-if (project.activeFile) {
-  displayFile(project.activeFile);
+document.addEventListener("keydown", event => {
+  if (
+    (event.ctrlKey || event.metaKey) &&
+    event.key.toLowerCase() === "s"
+  ) {
+    event.preventDefault();
+
+    saveCurrentFile();
+    persist(true);
+  }
+
+  if (
+    (event.ctrlKey || event.metaKey) &&
+    event.key.toLowerCase() === "n"
+  ) {
+    event.preventDefault();
+
+    showModal("file");
+  }
+});
+
+/* =====================================================
+   27. INITIALIZATION
+===================================================== */
+
+function initializeNexus() {
+  loadProject();
+
+  renderTree();
+  renderTabs();
+
+  if (project.activeFile) {
+    displayFile(project.activeFile);
+  } else {
+    editor.value = "";
+    $("editorFilename").textContent = "Aucun fichier";
+  }
+
+  changeDevice("desktop");
+
+  buildPreview();
+
+  console.log(
+    "%c NEXUS STUDIO 2.0 ",
+    "background:#7655df;color:white;padding:10px;font-weight:bold;border-radius:5px"
+  );
+
+  console.log("NEXUS STUDIO initialisé !");
 }
 
-buildPreview();
+initializeNexus();
