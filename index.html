@@ -1,0 +1,223 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#090b12">
+  <title>NEXUS STUDIO — Web Development</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+</head>
+
+<body>
+
+<div class="app">
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-icon">N</div>
+      <div>
+        <h2>NEXUS</h2>
+        <span>STUDIO</span>
+      </div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="section-title">WORKSPACE</div>
+      <div class="workspace-name">
+        <span class="folder-icon">▾</span>
+        <span>Mon projet</span>
+        <span class="folder-more">•••</span>
+      </div>
+
+      <div class="file-list">
+        <button class="file active" data-file="html">
+          <span class="file-icon html-icon">5</span>
+          index.html
+        </button>
+        <button class="file" data-file="css">
+          <span class="file-icon css-icon">#</span>
+          style.css
+        </button>
+        <button class="file" data-file="js">
+          <span class="file-icon js-icon">JS</span>
+          script.js
+        </button>
+      </div>
+    </div>
+
+    <div class="sidebar-bottom">
+      <div class="profile">
+        <div class="avatar">N</div>
+        <div class="profile-info">
+          <strong>Mon espace</strong>
+          <span>Éditeur local</span>
+        </div>
+        <span class="online-dot"></span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <main class="main">
+
+    <!-- TOPBAR -->
+    <header class="topbar">
+      <div class="breadcrumb">
+        <span>Workspace</span>
+        <span>/</span>
+        <strong>Mon projet</strong>
+      </div>
+
+      <div class="top-actions">
+        <span class="save-status" id="saveStatus">● Sauvegardé</span>
+        <button class="btn btn-ghost" id="saveBtn">↧ Sauvegarder</button>
+        <button class="btn btn-primary" id="exportBtn">
+          ↓ Exporter le projet
+        </button>
+      </div>
+    </header>
+
+    <!-- WELCOME -->
+    <section class="welcome">
+      <div>
+        <div class="eyebrow">
+          <span class="pulse"></span>
+          YOUR CREATIVE WORKSPACE
+        </div>
+        <h1>Construis quelque chose <span>d'incroyable.</span></h1>
+        <p>Écris ton code. Imagine ton design. Visualise le résultat.</p>
+      </div>
+      <div class="welcome-badge">
+        <span>✦</span> NEXUS ENGINE 1.0
+      </div>
+    </section>
+
+    <!-- TOOLBAR -->
+    <section class="workspace-toolbar">
+      <div class="editor-tabs">
+        <button class="editor-tab active" data-file="html">
+          <span class="file-icon html-icon">5</span>
+          index.html
+        </button>
+        <button class="editor-tab" data-file="css">
+          <span class="file-icon css-icon">#</span>
+          style.css
+        </button>
+        <button class="editor-tab" data-file="js">
+          <span class="file-icon js-icon">JS</span>
+          script.js
+        </button>
+      </div>
+
+      <div class="toolbar-actions">
+        <button class="icon-btn" id="resetBtn" title="Réinitialiser">↺</button>
+        <button class="icon-btn run-btn" id="runBtn" title="Exécuter">
+          ▶
+        </button>
+      </div>
+    </section>
+
+    <!-- EDITOR + PREVIEW -->
+    <section class="work-area">
+
+      <!-- EDITOR -->
+      <div class="panel editor-panel">
+        <div class="panel-heading">
+          <div class="panel-heading-left">
+            <span class="live-indicator"></span>
+            CODE EDITOR
+          </div>
+          <span id="currentFile">index.html</span>
+        </div>
+
+        <div class="editor-content">
+          <div class="line-numbers" id="lineNumbers">1</div>
+          <textarea
+            id="codeEditor"
+            spellcheck="false"
+            autocapitalize="off"
+            autocomplete="off"
+            autocorrect="off"
+            aria-label="Éditeur de code"
+            wrap="off"
+          ></textarea>
+        </div>
+
+        <div class="editor-footer">
+          <span id="lineInfo">Ligne 1, Colonne 1</span>
+          <span>UTF-8 · LF</span>
+        </div>
+      </div>
+
+      <!-- PREVIEW -->
+      <div class="panel preview-panel">
+        <div class="panel-heading preview-heading">
+          <div class="panel-heading-left">
+            <span class="live-indicator green"></span>
+            LIVE PREVIEW
+          </div>
+
+          <div class="device-controls">
+            <button class="device-btn active" data-device="desktop" title="Ordinateur">▣</button>
+            <button class="device-btn" data-device="tablet" title="Tablette">▤</button>
+            <button class="device-btn" data-device="mobile" title="Mobile">▯</button>
+            <button class="icon-btn" id="fullscreenBtn" title="Plein écran">⛶</button>
+          </div>
+        </div>
+
+        <div class="preview-content">
+          <div class="browser-bar">
+            <div class="browser-dots">
+              <span></span><span></span><span></span>
+            </div>
+            <div class="address-bar">
+              <span>◉</span>
+              localhost / preview
+            </div>
+            <button class="refresh-btn" id="refreshBtn">↻</button>
+          </div>
+
+          <div class="preview-stage" id="previewStage">
+            <iframe
+              id="previewFrame"
+              title="Aperçu de votre site"
+              sandbox="allow-scripts allow-forms allow-modals"
+            ></iframe>
+          </div>
+        </div>
+
+        <div class="preview-footer">
+          <span><span class="live-indicator green"></span> Aperçu actif</span>
+          <span id="previewSize">Responsive · 100%</span>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- BOTTOM STATUS -->
+    <footer class="statusbar">
+      <div>
+        <span>◆</span> NEXUS STUDIO
+        <span class="status-separator">|</span>
+        <span id="projectStatus">Projet prêt</span>
+      </div>
+      <div>
+        HTML · CSS · JS
+        <span class="status-separator">|</span>
+        <span>Local Workspace</span>
+      </div>
+    </footer>
+
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="script.js"></script>
+</body>
+</html>
